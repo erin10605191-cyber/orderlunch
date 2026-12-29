@@ -1328,7 +1328,8 @@ async function scanMenu(){
     setScanStatus(`辨識完成，共 ${items.length} 項。請在下方校對名稱與價格，確認後再建立揪團。`, 'ok');
   }catch(e){
     console.error('menu scan failed', e);
-    setScanStatus('辨識失敗，可能是圖片不清楚、網路不穩，或 Firebase AI Logic／App Check 尚未設定完成。\n可以換一張清楚一點的照片再按一次「掃描菜單」重試；也可以不掃描，直接建立揪團手動點餐。', 'err');
+    const detail = (e && (e.code || e.message)) ? `\n（錯誤代碼：${e.code || ''} ${e.message || ''}）` : '';
+    setScanStatus('辨識失敗，可能是圖片不清楚、網路不穩，或 Firebase AI Logic／App Check 尚未設定完成。\n可以換一張清楚一點的照片再按一次「掃描菜單」重試；也可以不掃描，直接建立揪團手動點餐。' + detail, 'err');
   }
   btn.disabled = false;
   btn.innerHTML = '<i class="ti ti-scan"></i> 重新掃描菜單';
