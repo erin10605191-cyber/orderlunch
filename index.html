@@ -239,6 +239,36 @@ body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI
 
 /* 部門標籤 (訂單卡片上) */
 .dept-tag{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500;background:#e8f0fe;color:#1a56ab;border:0.5px solid #bcd0f7;white-space:nowrap}
+/* ── 菜單掃描（雲端辨識）── */
+.modal{max-height:92vh;overflow-y:auto}
+.scan-btn{width:100%;height:42px;margin-top:8px;background:var(--gl);color:var(--gd);border:0.5px solid var(--gb);border-radius:var(--radius);font-size:14px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.scan-btn:active{background:var(--gb)}
+.scan-btn:disabled{opacity:.45;cursor:default}
+.scan-status{font-size:12px;color:var(--text2);margin-top:6px;line-height:1.5;white-space:pre-line}
+.scan-status.err{color:#c0392b}
+.scan-status.ok{color:var(--gd)}
+.proof-wrap{margin-top:10px;border:0.5px solid var(--border2);border-radius:var(--radius);padding:10px;background:var(--bg3)}
+.proof-title{font-size:13px;font-weight:600;margin-bottom:4px}
+.proof-hint{font-size:12px;color:var(--text3);margin-bottom:8px;line-height:1.5}
+.proof-list{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.proof-row{display:flex;gap:6px;align-items:center}
+.proof-row .p-name{flex:1;min-width:0;height:36px;font-size:13px;padding:0 8px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--bg2);color:var(--text)}
+.proof-row .p-price{width:76px;flex-shrink:0;height:36px;font-size:13px;padding:0 8px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--bg2);color:var(--text)}
+.proof-row .p-del{background:none;border:none;cursor:pointer;color:var(--text3);font-size:16px;padding:4px;flex-shrink:0}
+.proof-actions{display:flex;gap:8px;margin-top:10px}
+.proof-add{flex:1;height:38px;background:var(--bg2);color:var(--text2);border:0.5px solid var(--border2);border-radius:var(--radius);font-size:13px;cursor:pointer}
+.proof-confirm{flex:2;height:38px;background:var(--g);color:white;border:none;border-radius:var(--radius);font-size:13px;font-weight:500;cursor:pointer}
+.proof-confirm:active{background:var(--gd)}
+/* 點餐頁可選菜單 */
+.menu-items-wrap{margin-bottom:14px}
+.menu-search{width:100%;height:38px;font-size:13px;padding:0 12px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--bg2);color:var(--text);margin-bottom:8px;-webkit-appearance:none}
+.menu-search:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 2px rgba(6,199,85,.15)}
+.menu-items-list{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+.menu-item-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;background:var(--bg3);border:0.5px solid var(--border);border-radius:var(--radius);cursor:pointer;text-align:left;color:var(--text)}
+.menu-item-btn:active{background:var(--gl);border-color:var(--g)}
+.menu-item-btn:disabled{opacity:.45;cursor:default}
+.mi-name{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mi-price{font-size:13px;color:var(--gd);font-weight:500;white-space:nowrap;flex-shrink:0}
 </style>
 </head>
 <body>
@@ -278,6 +308,12 @@ body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI
     <div id="tab-order" class="panel active">
       <div id="menuBtnWrap" style="display:none">
         <button class="menu-btn" id="menuBtn"><i class="ti ti-photo"></i> 查看菜單</button>
+      </div>
+      <div id="menuItemsWrap" class="menu-items-wrap" style="display:none">
+        <div class="lbl">菜單（點一下自動填入）</div>
+        <input id="menuSearch" class="menu-search" type="text" placeholder="🔍 搜尋餐點…" maxlength="20">
+        <div id="menuItemsList" class="menu-items-list"></div>
+        <p class="hint" style="margin-top:6px">點餐點後確認數量、半飯、備註，再按 + 加入；也可以直接在下方手動輸入。</p>
       </div>
       <div id="closedNotice" class="closed-notice" style="display:none">
         <div class="closed-notice-left"><i class="ti ti-clock-off"></i> 此揪團已截止收單</div>
@@ -354,6 +390,9 @@ body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI
         <i class="ti ti-photo-up"></i>
         <span>點擊或拖曳上傳菜單圖片</span>
       </div>
+      <button type="button" class="scan-btn" id="btnScanMenu" disabled><i class="ti ti-scan"></i> 掃描菜單（自動辨識品項與價格）</button>
+      <div class="scan-status" id="scanStatus">上傳菜單圖片後，可掃描成可點選的菜單；不掃描也可以照常建立揪團、手動點餐。</div>
+      <div id="proofWrap" style="display:none"></div>
     </div>
     <div class="modal-actions">
       <button class="btn-cancel" id="btnCancelModal">取消</button>
@@ -417,6 +456,17 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+
+// ════════════════════════════════════════════════════════════
+// ★ 菜單掃描設定：只需要改下面這一行 ★
+// 把 Firebase 主控台 App Check 註冊時用的 reCAPTCHA Enterprise
+// 「Key ID」（公開的網站金鑰 ID，不是密鑰）貼進引號裡，取代
+// 6LdSv1IuAAAAAE6d3n58SVC11cgLGrgKOEJIt86z。還沒貼之前，掃描會顯示提示、不會出錯，
+// 手動點餐完全不受影響。Gemini API 金鑰不要放進這個檔案。
+const RECAPTCHA_ENTERPRISE_KEY_ID = "6LdSv1IuAAAAAE6d3n58SVC11cgLGrgKOEJIt86z";
+// 辨識模型（Firebase AI Logic / Gemini Developer API）
+const GEMINI_MODEL = "gemini-2.5-flash";
+// ════════════════════════════════════════════════════════════
 
 const EMOJIS = ['🍱','🍜','🍣','🍔','🌮','🍕','🥗','🍗','🥤','🧋','☕','🍩'];
 const DEPTS = ['總經理室','研發','管理','業務','製造','品保'];
@@ -654,6 +704,7 @@ function enterGroup(id){
   }
   selectedDept = '';
   renderDeptChips();
+  renderMenuItems(g);
   switchTab('order');
   checkClosed();
   if(ordersUnsubscribe) ordersUnsubscribe();
@@ -682,6 +733,7 @@ function checkClosed(){
   });
   const sub = document.getElementById('orderHdrSub');
   sub.innerHTML = g.date ? `<i class="ti ti-clock"></i> 收單：${formatDeadline(g)}` : '';
+  document.querySelectorAll('.menu-item-btn').forEach(b => b.disabled = closed);
 }
 
 // ── Modal (新增揪團) ──────────────────────────────────
@@ -703,6 +755,7 @@ function openModal(){
   document.getElementById('gDate').value = new Date().toISOString().split('T')[0];
   document.getElementById('gTime').value = '11:30';
   menuImgFile = null;
+  resetScanState();
   const zone = document.getElementById('uploadZone');
   zone.classList.remove('has-img');
   zone.innerHTML = `<input type="file" id="gMenuImg" accept="image/*"><i class="ti ti-photo-up"></i><span>點擊或拖曳上傳菜單圖片</span>`;
@@ -726,7 +779,9 @@ async function createGroup(){
   try {
     let menuUrl = null;
     if(menuImgFile){ menuUrl = await compressAndEncodeImage(menuImgFile); }
-    await set(newRef, { name, emoji: selectedEmoji, date, time, createdAt: Date.now(), ...(menuUrl ? {menuUrl} : {}) });
+    // 校對區若還留著品項（忘了按確認），直接以校對區目前內容為準，避免白掃
+    const menuItems = collectProofItems() || scannedMenuItems;
+    await set(newRef, { name, emoji: selectedEmoji, date, time, createdAt: Date.now(), ...(menuUrl ? {menuUrl} : {}), ...(menuItems && menuItems.length ? {menuItems} : {}) });
     closeModal();
     showToast('✅ 揪團「' + name + '」已建立！');
   } catch(e){ showToast('❌ 建立失敗，請重試'); }
@@ -1087,6 +1142,9 @@ function bindUploadZone(){
 
 function setMenuPreview(file){
   menuImgFile = file;
+  resetScanState();
+  document.getElementById('btnScanMenu').disabled = false;
+  setScanStatus('已上傳圖片，可按「掃描菜單」自動辨識；也可以不掃描、直接建立揪團。');
   const zone = document.getElementById('uploadZone');
   const reader = new FileReader();
   reader.onload = ev => {
@@ -1100,6 +1158,7 @@ function setMenuPreview(file){
     document.getElementById('btnRemoveImg').addEventListener('click', e => {
       e.stopPropagation();
       menuImgFile = null;
+      resetScanState();
       zone.classList.remove('has-img');
       zone.innerHTML = '<input type="file" id="gMenuImg" accept="image/*"><i class="ti ti-photo-up"></i><span>點擊或拖曳上傳菜單圖片</span>';
       bindUploadZone();
@@ -1118,6 +1177,270 @@ function closeLightbox(){
   document.getElementById('lightbox').classList.remove('show');
 }
 
+
+// ── 菜單掃描（Firebase AI Logic + Gemini）────────────────
+// 設計：原本的 Realtime Database 用 10.12.2 SDK、完全不動。
+// 掃描時才動態載入新版 SDK（firebase-ai 需要較新版本），並用
+// 獨立命名的 app 實例初始化 App Check + AI，避免影響既有同步，
+// 也避免 duplicate-app 錯誤。載入或辨識失敗只影響掃描本身。
+let scannedMenuItems = [];   // 已確認、要存進揪團的菜單
+let _aiModelPromise = null;  // 快取模型，避免重複初始化 App Check
+
+function setScanStatus(msg, cls){
+  const el = document.getElementById('scanStatus');
+  if(!el) return;
+  el.textContent = msg || '';
+  el.className = 'scan-status' + (cls ? ' ' + cls : '');
+}
+
+function resetScanState(){
+  scannedMenuItems = [];
+  const btn = document.getElementById('btnScanMenu');
+  if(btn){ btn.disabled = !menuImgFile; btn.innerHTML = '<i class="ti ti-scan"></i> 掃描菜單（自動辨識品項與價格）'; }
+  const proof = document.getElementById('proofWrap');
+  if(proof){ proof.style.display = 'none'; proof.innerHTML = ''; }
+  setScanStatus(menuImgFile
+    ? '已上傳圖片，可按「掃描菜單」自動辨識；也可以不掃描、直接建立揪團。'
+    : '上傳菜單圖片後，可掃描成可點選的菜單；不掃描也可以照常建立揪團、手動點餐。');
+}
+
+// 把 Gemini 回傳文字解析成 [{name, price}]；容忍 ```json 圍欄與前後雜訊
+function parseMenuJson(text){
+  if(!text) throw new Error('empty');
+  let t = String(text).trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```\s*$/, '')
+    .trim();
+  const start = t.indexOf('['), end = t.lastIndexOf(']');
+  if(start >= 0 && end > start) t = t.slice(start, end + 1);
+  const arr = JSON.parse(t);
+  if(!Array.isArray(arr)) throw new Error('not-array');
+  return normalizeMenuItems(arr);
+}
+
+function normalizeMenuItems(arr){
+  const out = [];
+  (arr || []).forEach(it => {
+    if(!it) return;
+    const name = String(it.name == null ? '' : it.name).trim();
+    if(!name) return;
+    let price = it.price;
+    if(typeof price === 'string') price = parseFloat(price.replace(/[^0-9.]/g, ''));
+    price = (price == null || isNaN(price)) ? null : Math.round(price);
+    if(price != null && price < 0) price = null;
+    out.push({ name: name.slice(0, 40), price });
+  });
+  return out;
+}
+
+// RTDB 存陣列讀回來可能是陣列、也可能是 {0:{},1:{}} 物件，統一處理
+function menuItemsOf(g){
+  if(!g || !g.menuItems) return [];
+  const arr = Array.isArray(g.menuItems) ? g.menuItems : Object.values(g.menuItems);
+  return normalizeMenuItems(arr);
+}
+
+// 掃描用圖片：比存進資料庫的版本大一點，小字比較辨識得出來
+async function encodeImageForScan(file){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const MAX = 1600;
+      let w = img.width, h = img.height;
+      if(w > MAX || h > MAX){
+        if(w > h){ h = Math.round(h * MAX / w); w = MAX; }
+        else { w = Math.round(w * MAX / h); h = MAX; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      resolve({ mimeType: 'image/jpeg', data: dataUrl.split(',')[1] });
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
+async function getMenuAiModel(){
+  if(_aiModelPromise) return _aiModelPromise;
+  _aiModelPromise = (async () => {
+    const V = '12.14.0'; // firebase-ai + limited-use App Check tokens 需要較新 SDK
+    const [{ initializeApp: initApp2, getApp, getApps },
+           { initializeAppCheck, ReCaptchaEnterpriseProvider },
+           { getAI, GoogleAIBackend, getGenerativeModel }] = await Promise.all([
+      import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
+      import(`https://www.gstatic.com/firebasejs/${V}/firebase-app-check.js`),
+      import(`https://www.gstatic.com/firebasejs/${V}/firebase-ai.js`),
+    ]);
+    const existing = getApps().find(a => a.name === 'menu-ai');
+    const aiApp = existing || initApp2(firebaseConfig, 'menu-ai');
+    if(!existing){
+      initializeAppCheck(aiApp, {
+        provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_ENTERPRISE_KEY_ID),
+        isTokenAutoRefreshEnabled: true,
+      });
+    }
+    const ai = getAI(aiApp, {
+      backend: new GoogleAIBackend(),
+      useLimitedUseAppCheckTokens: true,
+    });
+    return getGenerativeModel(ai, {
+      model: GEMINI_MODEL,
+      generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+    });
+  })();
+  try { return await _aiModelPromise; }
+  catch(e){ _aiModelPromise = null; throw e; } // 失敗允許重試
+}
+
+const MENU_SCAN_PROMPT = `你是菜單辨識助手。請讀取這張台灣餐廳／飲料店菜單圖片，擷取所有有標示價格的品項。
+規則：
+1. 只輸出 JSON 陣列，不要任何說明文字、不要 markdown 圍欄。格式：[{"name":"品項名稱","price":價格}]
+2. name 用菜單上印的繁體中文名稱，照抄，不要自行改寫或翻譯。
+3. price 是新台幣價格數字（整數），不要貨幣符號。
+4. 同一品項有大／中／小杯等不同價格時，每個尺寸各列一項，名稱加上尺寸，例：「珍珠奶茶（大）」「珍珠奶茶（中）」。
+5. 看不清楚價格的品項，price 填 null，不要猜。
+6. 不要擷取店名、電話、地址、營業時間、優惠說明等非品項文字。
+7. 依菜單上的順序排列，不要重複。`;
+
+async function scanMenu(){
+  const btn = document.getElementById('btnScanMenu');
+  if(!menuImgFile){ setScanStatus('請先上傳菜單圖片，再按掃描。', 'err'); return; }
+  if(!RECAPTCHA_ENTERPRISE_KEY_ID || RECAPTCHA_ENTERPRISE_KEY_ID === 'PASTE_KEY_ID_HERE'){
+    setScanStatus('掃描功能還沒設定完成：請先完成 Firebase App Check 設定，並把 reCAPTCHA Enterprise Key ID 貼進 index.html 最上方標示的那一行。\n在那之前不影響使用——可直接建立揪團，大家照常手動輸入點餐。', 'err');
+    return;
+  }
+  btn.disabled = true;
+  btn.innerHTML = '<i class="ti ti-loader-2"></i> 辨識中…（約需數秒）';
+  setScanStatus('正在辨識菜單，請稍候…');
+  try{
+    const [model, image] = await Promise.all([getMenuAiModel(), encodeImageForScan(menuImgFile)]);
+    const result = await model.generateContent([
+      MENU_SCAN_PROMPT,
+      { inlineData: { mimeType: image.mimeType, data: image.data } },
+    ]);
+    const items = parseMenuJson(result.response.text());
+    if(!items.length) throw new Error('no-items');
+    renderProofread(items);
+    setScanStatus(`辨識完成，共 ${items.length} 項。請在下方校對名稱與價格，確認後再建立揪團。`, 'ok');
+  }catch(e){
+    console.error('menu scan failed', e);
+    setScanStatus('辨識失敗，可能是圖片不清楚、網路不穩，或 Firebase AI Logic／App Check 尚未設定完成。\n可以換一張清楚一點的照片再按一次「掃描菜單」重試；也可以不掃描，直接建立揪團手動點餐。', 'err');
+  }
+  btn.disabled = false;
+  btn.innerHTML = '<i class="ti ti-scan"></i> 重新掃描菜單';
+}
+
+// ── 校對介面 ──────────────────────────────────────────
+function proofRowHtml(it){
+  return `<div class="proof-row">
+    <input class="p-name" type="text" value="${esc(it.name)}" maxlength="40" placeholder="品項名稱">
+    <input class="p-price" type="number" value="${it.price == null ? '' : it.price}" min="0" step="1" placeholder="價格">
+    <button type="button" class="p-del" title="刪除此項"><i class="ti ti-trash"></i></button>
+  </div>`;
+}
+
+function bindProofRows(){
+  document.querySelectorAll('#proofWrap .p-del').forEach(b => {
+    b.onclick = () => { b.closest('.proof-row').remove(); updateProofConfirmLabel(); };
+  });
+  document.querySelectorAll('#proofWrap .p-name, #proofWrap .p-price').forEach(inp => {
+    inp.oninput = updateProofConfirmLabel;
+  });
+}
+
+function updateProofConfirmLabel(){
+  const items = collectProofItems() || [];
+  const btn = document.getElementById('btnConfirmProof');
+  if(btn) btn.textContent = `✅ 確認使用這份菜單（${items.length} 項）`;
+}
+
+// 回傳校對區目前的品項；校對區沒開時回傳 null
+function collectProofItems(){
+  const wrap = document.getElementById('proofWrap');
+  if(!wrap || wrap.style.display === 'none' || !wrap.querySelector('.proof-row')) return null;
+  const items = [];
+  wrap.querySelectorAll('.proof-row').forEach(row => {
+    const name = row.querySelector('.p-name').value.trim();
+    if(!name) return;
+    const raw = row.querySelector('.p-price').value;
+    const price = raw === '' ? null : Math.round(parseFloat(raw));
+    items.push({ name, price: (price == null || isNaN(price)) ? null : price });
+  });
+  return items;
+}
+
+function renderProofread(items){
+  const wrap = document.getElementById('proofWrap');
+  wrap.style.display = 'block';
+  wrap.innerHTML = `<div class="proof-wrap">
+    <div class="proof-title">📋 校對菜單</div>
+    <div class="proof-hint">名稱、價格都可以直接改；價格空白的品項點餐時會請大家自己填。確認後建立揪團，大家就能點選品項自動填入。</div>
+    <div class="proof-list" id="proofList">${items.map(proofRowHtml).join('')}</div>
+    <div class="proof-actions">
+      <button type="button" class="proof-add" id="btnProofAdd">＋ 新增一項</button>
+      <button type="button" class="proof-confirm" id="btnConfirmProof"></button>
+    </div>
+  </div>`;
+  bindProofRows();
+  updateProofConfirmLabel();
+  document.getElementById('btnProofAdd').onclick = () => {
+    document.getElementById('proofList').insertAdjacentHTML('beforeend', proofRowHtml({name:'', price:null}));
+    bindProofRows();
+    const rows = document.querySelectorAll('#proofWrap .p-name');
+    if(rows.length) rows[rows.length-1].focus();
+  };
+  document.getElementById('btnConfirmProof').onclick = () => {
+    scannedMenuItems = collectProofItems() || [];
+    setScanStatus(scannedMenuItems.length
+      ? `✅ 已確認菜單（${scannedMenuItems.length} 項）。按下方「建立揪團」後，大家就能點選品項點餐。`
+      : '菜單目前是空的，建立揪團後將維持手動輸入點餐。', 'ok');
+    showToast(scannedMenuItems.length ? `✅ 菜單已確認（${scannedMenuItems.length} 項）` : '菜單已清空');
+  };
+}
+
+// ── 點餐頁：可點選菜單 ────────────────────────────────
+function renderMenuItems(g){
+  const wrap = document.getElementById('menuItemsWrap');
+  const list = document.getElementById('menuItemsList');
+  if(!wrap || !list) return;
+  const items = menuItemsOf(g);
+  if(!items.length){ wrap.style.display = 'none'; list.innerHTML = ''; return; }
+  wrap.style.display = 'block';
+  const q = (document.getElementById('menuSearch').value || '').trim();
+  const shown = q ? items.filter(it => it.name.includes(q)) : items;
+  const closed = g && getGroupStatus(g) === 'closed';
+  list.innerHTML = shown.length
+    ? shown.map(it => `<button type="button" class="menu-item-btn" data-name="${esc(it.name)}" data-price="${it.price == null ? '' : it.price}"${closed ? ' disabled' : ''}>
+        <span class="mi-name">${esc(it.name)}</span>
+        <span class="mi-price">${it.price == null ? '價格待填' : 'NT$ ' + it.price}</span>
+      </button>`).join('')
+    : '<p class="hint">找不到符合的餐點，可以直接在下方手動輸入。</p>';
+  list.querySelectorAll('.menu-item-btn').forEach(b => {
+    b.onclick = () => pickMenuItem(b.dataset.name, b.dataset.price);
+  });
+}
+
+function pickMenuItem(name, priceRaw){
+  const g = groups[currentGroupId];
+  if(g && getGroupStatus(g) === 'closed'){ showToast('此揪團已截止收單'); return; }
+  document.getElementById('iName').value = name;
+  document.getElementById('iPrice').value = priceRaw === '' ? '' : priceRaw;
+  // 數量、半飯、備註維持使用者目前的選擇，不清空
+  if(priceRaw === ''){
+    showToast('已填入「' + name + '」，請補上單價');
+    document.getElementById('iPrice').focus();
+  }else{
+    showToast('已填入「' + name + '」NT$ ' + priceRaw + '，確認數量後按 +');
+    document.getElementById('iQty').focus();
+    document.getElementById('iQty').select();
+  }
+  document.getElementById('iName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
 // ── Event Bindings ────────────────────────────────────
 document.getElementById('btnNewGroup').addEventListener('click', openModal);
 document.getElementById('lightboxClose').addEventListener('click', closeLightbox);
@@ -1134,6 +1457,8 @@ document.getElementById('modalOverlay').addEventListener('click', e => { if(e.ta
 document.getElementById('btnCancelModal').addEventListener('click', closeModal);
 document.getElementById('btnConfirmModal').addEventListener('click', createGroup);
 document.getElementById('btnAddItem').addEventListener('click', addItem);
+document.getElementById('btnScanMenu').addEventListener('click', scanMenu);
+document.getElementById('menuSearch').addEventListener('input', () => renderMenuItems(groups[currentGroupId]));
 document.getElementById('submitBtn').addEventListener('click', submitOrder);
 document.getElementById('btnClearAll').addEventListener('click', clearAll);
 document.getElementById('tab-btn-order').addEventListener('click', () => switchTab('order'));
@@ -1158,7 +1483,7 @@ onValue(ref(db, 'groups'), snap => {
   groups = snap.val() || {};
   setSync(true);
   renderGroups();
-  if(currentGroupId) checkClosed();
+  if(currentGroupId){ renderMenuItems(groups[currentGroupId]); checkClosed(); }
 }, () => setSync(false));
 </script>
 </body>
